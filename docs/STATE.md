@@ -1,8 +1,15 @@
 # State
 
-As of: 2026-12-15
+As of: 2026-12-26
 
 ## Working
+
+- Disk almost full (2026-12-26, 0.2.7): samples and `--panel` carry `lowDisks` (`low_disks` in
+  `collectors/src/sample.rs`: 95% full or more with under 50 GB left; read-only, removable and tiny filesystems left
+  out). The window shows a red banner on every page and the shrew flashes red (`alarm` in `RunningShrew.qml`), also
+  with animations off: a 600 ms step, not a fade. The tray icon blinks and opens Storage. The desktop widget's shrew
+  stays red without flashing. Tested with fake readings. Offscreen, 30 s on Overview, two runs each: window 3.5 and 3.4%
+  of a core while flashing against 2.9 and 2.9% without; the collector takes the same CPU as 0.2.6.
 
 - Moved to thinhammer (2026-12-15, 0.2.6): the repo is `thinhammer/shrew`; old `jc372/shrew` links redirect. The
   update check (`checkForRelease` in `src/app/dashboard.cpp`) follows a redirect only when it stays on

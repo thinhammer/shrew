@@ -75,6 +75,7 @@ Item {
         return shown.filter(key => all[key]).map(key => Object.assign({key: key, color: colors[key]}, all[key]))
     }
 
+    readonly property bool diskLow: (reading.lowDisks || []).length > 0
     readonly property bool napping: reading.cpu != null && reading.cpu < 2
     readonly property bool hot: (reading.alerts || []).length > 0
     // Columns follow the widget's width; each tile wants about 150 px.
@@ -103,6 +104,7 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 asleep: view.napping
                 hot: view.hot
+                alarm: view.diskLow   // stays red: this one never animates
                 effort: view.napping ? 0 : Math.min(1, 0.3 + (view.reading.cpu || 0) / 100)
                 stride: 0.9
                 fur: "#8f7ad6"
@@ -112,8 +114,8 @@ Item {
                 anchors.left: runner.right
                 anchors.leftMargin: -6
                 anchors.top: parent.top
-                text: view.hot ? qsTr("Phew!") : view.napping ? qsTr("zzz") : ""
-                color: view.muted
+                text: view.diskLow ? qsTr("Disk almost full!") : view.hot ? qsTr("Phew!") : view.napping ? qsTr("zzz") : ""
+                color: view.diskLow ? "#ff3b3b" : view.muted
                 font.family: view.figureFont
                 font.pixelSize: 13
             }

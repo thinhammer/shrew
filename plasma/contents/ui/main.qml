@@ -20,6 +20,9 @@ PlasmoidItem {
     readonly property bool hot: (reading.alerts || []).length > 0
     // A red alert in the kernel log (a flood, a failed suspend, a crash before this boot): Shrew's Kernel page has it.
     readonly property bool kernelBad: (reading.kernel || {}).level === "bad"
+    // Disks about to run out of room, fullest first.
+    readonly property var lowDisks: reading.lowDisks || []
+    readonly property bool diskLow: lowDisks.length > 0
     // On the desktop (not in a panel or the tray) the widget shows readings itself.
     readonly property bool onDesktop: Plasmoid.formFactor === PlasmaCore.Types.Planar
     // The desktop widget's last 60 readings per key, and the rates from the last two readings' counters.
@@ -57,8 +60,8 @@ PlasmoidItem {
     Component.onCompleted: if (!onDesktop) Plasmoid.removeInternalAction("configure")
     preferredRepresentation: onDesktop ? fullRepresentation : compactRepresentation
     Plasmoid.status: exited && !onDesktop ? PlasmaCore.Types.HiddenStatus
-        : hot || kernelBad ? PlasmaCore.Types.NeedsAttentionStatus : PlasmaCore.Types.ActiveStatus
-    toolTipMainText: kernelBad ? qsTr("Shrew · Kernel trouble") : hot ? qsTr("Shrew · High temperature") : qsTr("Shrew")
+        : hot || kernelBad || diskLow ? PlasmaCore.Types.NeedsAttentionStatus : PlasmaCore.Types.ActiveStatus
+    toolTipMainText: diskLow ? qsTr("Shrew · Disk almost full") : kernelBad ? qsTr("Shrew · Kernel trouble") : hot ? qsTr("Shrew · High temperature") : qsTr("Shrew")
     toolTipSubText: {
         if (reading.memory === undefined)
             return qsTr("Waiting for system readings")
@@ -76,6 +79,8 @@ PlasmoidItem {
             lines.push(qsTr("%1 · %2").arg(temperature(sensor.value)).arg(sensor.name))
         if (kernelBad)
             lines.unshift((reading.kernel.text || "") + "\n")
+        for (const disk of lowDisks)
+            lines.unshift(qsTr("%1 is %2% full, %3 left").arg(disk.name).arg(Math.floor(disk.percent)).arg(gibibytes(disk.available)))
         if (reading.stale)
             lines.push(qsTr("Readings may be stale"))
         return lines.join("\n")
@@ -198,22 +203,24 @@ PlasmoidItem {
     compactRepresentation: MouseArea {
         Layout.minimumWidth: Kirigami.Units.iconSizes.smallMedium
         Layout.minimumHeight: Kirigami.Units.iconSizes.smallMedium
-        Accessible.name: root.kernelBad ? qsTr("Open Shrew's Kernel page: kernel trouble") : qsTr("Open Shrew")
-        onClicked: root.openDashboard(root.kernelBad ? "kernel" : "")
+        Accessible.name: root.diskLow ? qsTr("Open Shrew's Storage page: disk almost full")
+            : root.kernelBad ? qsTr("Open Shrew's Kernel page: kernel trouble") : qsTr("Open Shrew")
+        onClicked: root.openDashboard(root.diskLow ? "storage" : root.kernelBad ? "kernel" : "")
 
         ShrewIcon {
             id: trayIcon
             anchors.fill: parent
             cpu: root.reading.cpu == null ? -1 : root.reading.cpu / 100
             memory: root.reading.memory == null ? -1 : root.reading.memory / 100
-            hot: root.hot || root.kernelBad
-            // Kernel trouble blinks the icon, as the Kernel entry in the window does.
-            SequentialAnimation on opacity {
-                running: root.kernelBad
-                loops: Animation.Infinite
-                onStopped: trayIcon.opacity = 1
-                NumberAnimation { to: 0.25; duration: 600 }
-                NumberAnimation { to: 1; duration: 600 }
+            hot: root.hot || root.kernelBad || root.diskLow
+            // Kernel trouble and a nearly full disk blink the icon. It steps instead of fading: a full disk can last for
+            // days, and a fade would redraw the panel at every frame.
+            Timer {
+                interval: 600
+                repeat: true
+                running: root.kernelBad || root.diskLow
+                onRunningChanged: if (!running) trayIcon.opacity = 1
+                onTriggered: trayIcon.opacity = trayIcon.opacity < 1 ? 1 : 0.25
             }
             ink: Kirigami.Theme.textColor
             alert: Kirigami.Theme.negativeTextColor

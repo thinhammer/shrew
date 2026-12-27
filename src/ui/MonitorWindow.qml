@@ -95,8 +95,22 @@ ApplicationWindow {
         color: monitor.rageColor
         opacity: monitor.rageGlow
     }
+    // A disk about to run out of room (lowDisks in collectors/src/sample.rs): a red banner on every page, and the shrew
+    // flashes red. Like the Kernel entry it flashes with animations off, being a warning. It steps between two pictures,
+    // under once a second, instead of fading: two redraws a cycle, slow enough to be safe for photosensitive people.
+    readonly property var lowDisks: snapshot.lowDisks || []
+    readonly property bool diskLow: lowDisks.length > 0
+    property bool alarmLit: false
+    Timer {
+        interval: 600
+        repeat: true
+        running: monitor.diskLow && monitor.visible && !monitor.resting
+        triggeredOnStart: true
+        onRunningChanged: if (!running) monitor.alarmLit = false
+        onTriggered: monitor.alarmLit = !monitor.alarmLit
+    }
     readonly property bool napping: cpuNow >= 0 && cpuNow < 2
-    readonly property string mood: cpuNow < 0 ? qsTr("Waking up…") : hotSensors.length ? qsTr("Too hot!")
+    readonly property string mood: cpuNow < 0 ? qsTr("Waking up…") : diskLow ? qsTr("Disk almost full!") : hotSensors.length ? qsTr("Too hot!")
         : napping ? qsTr("Napping") : cpuNow < 15 ? qsTr("Strolling") : cpuNow < 45 ? qsTr("Trotting")
         : raging ? qsTr("RAGING!") : cpuNow < 75 ? qsTr("Running") : qsTr("Flat out!")
 
@@ -1511,6 +1525,7 @@ ApplicationWindow {
             asleep: monitor.napping && !monitor.celebration
             hot: monitor.hotSensors.length > 0
             rage: monitor.rage
+            alarm: monitor.alarmLit
             pixel: Boolean(monitor.look.pixel)
             outfit: monitor.shownOutfit
             fur: monitor.look.fur
@@ -1572,7 +1587,7 @@ ApplicationWindow {
                 RowLayout {
                     Layout.fillWidth: true
                     Heading { text: qsTr("CPU"); Layout.fillWidth: true }
-                    Heading { text: monitor.mood; color: monitor.hotSensors.length ? monitor.heatRed : monitor.ink }
+                    Heading { text: monitor.mood; color: monitor.hotSensors.length || monitor.diskLow ? monitor.heatRed : monitor.ink }
                 }
                 Figure { text: monitor.percent(monitor.cpuLoads.cpu); size: 54; Layout.fillWidth: true; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 28 }
                 Caption {
@@ -1880,6 +1895,69 @@ ApplicationWindow {
         anchors.margins: 20
         anchors.leftMargin: monitor.menuWidth + 20
         spacing: 14
+
+        Rectangle {
+            objectName: "diskBanner"
+            Layout.fillWidth: true
+            visible: monitor.diskLow
+            implicitHeight: diskWarning.implicitHeight + 24
+            radius: monitor.look.radius
+            color: monitor.alarmLit ? "#c4000c" : "#8f0009"   // white text reads on both
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: diskTitle.text + ". " + diskText.text
+            RowLayout {
+                id: diskWarning
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.margins: 16
+                spacing: 16
+                Rectangle {   // a pale plate, so the red shrew shows on the red banner
+                    implicitWidth: 92; implicitHeight: 64
+                    radius: Math.min(12, monitor.look.radius)
+                    color: "#fff1ef"
+                    RunningShrew {
+                        objectName: "alarmShrew"
+                        anchors.fill: parent
+                        anchors.margins: 6
+                        stride: 0.7
+                        effort: 0.5
+                        alarm: monitor.alarmLit
+                        fur: monitor.look.fur
+                        belly: monitor.look.belly
+                    }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+                    Label {
+                        id: diskTitle
+                        Layout.fillWidth: true
+                        text: qsTr("DISK ALMOST FULL")
+                        color: "white"
+                        font.pixelSize: 24
+                        font.bold: true
+                        elide: Text.ElideRight
+                    }
+                    Label {
+                        id: diskText
+                        objectName: "diskText"
+                        Layout.fillWidth: true
+                        text: monitor.lowDisks.map(disk => qsTr("%1 is %2% full, %3 left").arg(disk.name)
+                            .arg(Math.floor(disk.percent)).arg(monitor.amount(disk.available))).join("\n")
+                        color: "white"
+                        font.pixelSize: 14
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                    }
+                }
+                ActionButton {
+                    visible: monitor.page !== monitor.diskMapPage
+                    text: qsTr("Find what's using it")
+                    onClicked: monitor.page = monitor.diskMapPage
+                }
+            }
+        }
 
         Caption {
             Layout.fillWidth: true

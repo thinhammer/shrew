@@ -142,10 +142,32 @@ pub fn storage() -> Vec<Value> {
             rows.push(json!({
                 "name": mount, "device": device, "kind": kind, "total": info.f_blocks as u64 * unit,
                 "used": (info.f_blocks - info.f_bfree) as u64 * unit, "available": info.f_bavail as u64 * unit,
+                "readOnly": info.f_flag & libc::ST_RDONLY != 0,
             }));
         }
     }
     rows.sort_by(|a, b| get_str(a, "name").cmp(get_str(b, "name")));
+    rows
+}
+
+/// The filesystems about to run out of room, fullest first: 95% full or more, with under 50 GB left, so a huge drive with
+/// plenty to spare stays quiet. Leaves out what is full on purpose or can't be written: read-only images, boot partitions
+/// and other small ones, and removable drives.
+pub fn low_disks(mounts: &[Value]) -> Vec<Value> {
+    let number = |row: &Value, key: &str| row[key].as_f64().unwrap_or(0.0);
+    let mut rows: Vec<Value> = mounts
+        .iter()
+        .filter_map(|row| {
+            let name = get_str(row, "name");
+            let (used, available) = (number(row, "used"), number(row, "available"));
+            let percent = 100.0 * used / (used + available).max(1.0);
+            let removable = ["/run/media/", "/media/"].iter().any(|folder| name.starts_with(folder));
+            let ignored = truthy(row.get("readOnly")) || removable || number(row, "total") < 4e9;
+            (!ignored && percent >= 95.0 && available < 50e9)
+                .then(|| json!({"name": name, "percent": percent, "available": row["available"], "total": row["total"]}))
+        })
+        .collect();
+    rows.sort_by(|a, b| number(b, "percent").total_cmp(&number(a, "percent")));
     rows
 }
 
@@ -246,6 +268,7 @@ pub fn sample(options: Options) -> Map<String, Value> {
     let threads = load.get(3).and_then(|text| text.split('/').nth(1)).and_then(|text| text.parse::<i64>().ok()).unwrap_or(0);
     let system = uname();
     let slowdown = slowdowns(&gpus);
+    let mounts = storage();
     let result = json!({
         "profile": read(root.join("firmware/acpi/platform_profile")), "laptopBattery": !battery_supplies().is_empty(),
         "batteryNow": battery_now, "time": monotonic(), "ticksPerSecond": sysconf(libc::_SC_CLK_TCK),
@@ -262,7 +285,7 @@ pub fn sample(options: Options) -> Map<String, Value> {
         } else {
             processes(options.process_graphics, true)
         },
-        "mounts": if options.details { storage() } else { Vec::new() }, "temperatures": temperatures, "temperatureAlerts": alerts,
+        "lowDisks": low_disks(&mounts), "mounts": if options.details { mounts } else { Vec::new() }, "temperatures": temperatures, "temperatureAlerts": alerts,
         "gpus": gpus, "npus": npus(&raw_temperatures, options.npu_apps), "power": power, "slowdown": slowdown,
         "powerParts": if options.power { power_parts() } else { Value::Null },
         "networkApps": if options.apps { network_apps() } else { Value::Null },
@@ -276,4 +299,30 @@ pub fn sample(options: Options) -> Map<String, Value> {
 
 pub fn meminfo_bytes() -> Map<String, Value> {
     meminfo()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn disk(name: &str, total: f64, available: f64, read_only: bool) -> Value {
+        json!({"name": name, "total": total, "used": total - available, "available": available, "readOnly": read_only})
+    }
+
+    #[test]
+    fn warns_only_about_disks_running_out_of_room() {
+        let mounts = [
+            disk("/", 200e9, 6.5e9, false),                // 97% full
+            disk("/srv", 100e9, 1e9, false),               // 99%: listed first
+            disk("/data", 910e9, 111e9, false),            // 88%
+            disk("/archive", 8e12, 200e9, false),          // 97.5%, but 200 GB left
+            disk("/snap/core", 5e9, 0.0, true),            // an image, always full
+            disk("/boot", 1e9, 0.01e9, false),             // small
+            disk("/run/media/me/USB", 64e9, 0.1e9, false), // filled on purpose
+        ];
+        let low = low_disks(&mounts);
+        assert_eq!(low.iter().map(|row| get_str(row, "name")).collect::<Vec<_>>(), ["/srv", "/"]);
+        assert!((low[1]["percent"].as_f64().unwrap() - 96.75).abs() < 0.01);
+        assert!(low_disks(&[]).is_empty());
+    }
 }

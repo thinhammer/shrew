@@ -12,12 +12,13 @@ Item {
     property bool asleep: false
     property bool hot: false
     property real rage: 0         // 0 = calm, 1 = furious
+    property bool alarm: false    // solid red, for a warning: the owner turns it on and off to flash
     property bool pixel: false
     property string outfit: "none"
     property color fur: "#a9795a"
     property color belly: "#e8c7a4"
     property color outline: "transparent"
-    readonly property color coat: Qt.tint(fur, Qt.rgba(0.86, 0.08, 0.06, 0.6 * rage))
+    readonly property color coat: alarm ? "#ff1a1a" : Qt.tint(fur, Qt.rgba(0.86, 0.08, 0.06, 0.6 * rage))
     readonly property color shade: Qt.darker(coat, 1.35)
 
     implicitWidth: 130
@@ -80,7 +81,7 @@ Item {
                     fillColor: shrew.coat; strokeColor: shrew.outline; strokeWidth: shrew.outline.a > 0 ? 3 : -1
                     PathSvg { path: "M26 58 C25 38 44 27 64 29 C74 29 82 32 90 38 C98 43 106 51 124 55 C128 56 128 60 124 60 C110 62 100 69 88 70 C74 76 42 77 33 71 C28 68 26 63 26 58 Z" }
                 }
-                Ink { fillColor: shrew.belly; PathSvg { path: "M40 70 C52 63 72 66 86 63 C98 60 108 59 124 59 C110 62 100 68 88 69 C74 74 50 75 40 70 Z" } }
+                Ink { fillColor: shrew.alarm ? "#ff7a70" : shrew.belly; PathSvg { path: "M40 70 C52 63 72 66 86 63 C98 60 108 59 124 59 C110 62 100 68 88 69 C74 74 50 75 40 70 Z" } }
                 Ink { strokeColor: shrew.shade; strokeWidth: 1.3; fillColor: "transparent"; PathSvg { path: "M110 59 L104 69 M112 59 L110 70 M108 58 L98 65" } }
             }
             Leg { x: 38; color: shrew.coat; visible: !shrew.asleep }

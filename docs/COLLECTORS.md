@@ -45,6 +45,7 @@ The field names follow Linux's own today, so other systems fill in the same name
 | `physicalDisks` | Names in `disks` that are real drives |
 | `diskInfo`, `networkInfo` | With `--details`: `{"name": {"model", "capacity"}}` and `{"name": {"state", "speed", ...}}`. Each adapter may add `receiveSpeed` and `sendSpeed` (Mbit/s), `errors` and `dropped` ([received, sent]), `kind` ("Ethernet", "Wi-Fi", "Mobile broadband", "Tunnel", "Loopback" or null), `description`, `mac`, `mtu`, `ipv4` and `ipv6` (lists of "address/prefix"), `routers`, `dns` (lists), and `dnsSuffix`. The Network page shows them when `ipv4` is there |
 | `mounts` | With `--details`: the storage list |
+| `lowDisks` | Filesystems about to run out of room, fullest first: `[{name, percent, available, total}]`, bytes. On Linux: 95% full or more with under 50 GB left, leaving out read-only, removable and tiny (under 4 GB) ones. The window shows a red banner and flashes the shrew while there are any |
 | `temperatures`, `temperatureAlerts` | Sensors grouped for display, and any at their limit |
 | `gpus` | One record per GPU: name, driver, load, memory used and total, temperature, clocks (each may be null) |
 | `npus` | One record per neural processor (on Linux, Qualcomm's Hexagon NPU, the `cdsp` remote processor): `id`, `name`, `vendor`, `soc`, `state`, `firmware`, `temp`, `vectorTemp`, `matrixTemp` (°C, null when unknown), `device`, `access` (`ready`, `no access` or `missing`), `runtime` (FastRPC library installed), `apps` (`[{pid, name, service}]` with `--npu-apps`, else null). No load: the platform doesn't report one. Empty when there is none |
@@ -79,6 +80,7 @@ See `collectors/src/slow.rs`.
 laptop battery). The desktop widget turns two readings' counters into rates; any of them may be `null`.
 It also prints `kernel`: `{"level", "text", "count"}`, the worst `--kernel` alert (`"bad"`, `"warn"` or `""`), its text,
 and how many there are. The tray blinks and opens the Kernel page while `level` is `"bad"`.
+`lowDisks` is as in a sample; the tray blinks and opens the Storage page while there are any.
 
 `--kernel` (Kernel page) prints `alerts` as `[{"severity", "kind", "text", "key", "mark"}]`, worst first, and `level`.
 `"bad"` (red) is for what needs attention now: a crash report, uncorrectable PCIe or storage errors, a device that

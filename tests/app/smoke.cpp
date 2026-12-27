@@ -388,6 +388,57 @@ private slots:
         window->close();
     }
 
+    // A disk almost full shows a red banner on every page and flashes the shrew red, even with animations off. The
+    // reading is fake.
+    void diskAlmostFull()
+    {
+        QStringList warnings;
+        static QStringList *seen;
+        seen = &warnings;
+        qInstallMessageHandler([](QtMsgType, const QMessageLogContext &, const QString &text) {
+            if (text.contains(QLatin1String(".qml:")))
+                *seen << text;
+        });
+        QQmlApplicationEngine engine;
+        QQuickWindow *window = createWindow(*qGuiApp, engine);
+        QVERIFY(window);
+        Dashboard dashboard(&engine, window);
+        QVERIFY(QTest::qWaitFor([&] { return window->property("memoryPercent").toDouble() > 0 && dashboard.jobs.isEmpty(); }, 9000));
+        QVERIFY(dashboard.window().property(QStringLiteral("snapshot")).property(QStringLiteral("lowDisks")).isArray());
+        window->setProperty("paused", true);
+        QVERIFY(QTest::qWaitFor([&] { return dashboard.jobs.isEmpty(); }, 9000));
+        window->setProperty("motion", QStringLiteral("off"));
+        dashboard.set(QStringLiteral("snapshot"), dashboard.parse(R"({"lowDisks": []})"));
+        QQuickItem *banner = findItem(window->contentItem(), QStringLiteral("diskBanner"));
+        QVERIFY(banner);
+        QVERIFY(!banner->isVisible());
+        dashboard.set(QStringLiteral("snapshot"), dashboard.parse(
+            R"({"lowDisks": [{"name": "/", "percent": 96.75, "available": 6979321856, "total": 214748364800}]})"));
+        const QString shots = qEnvironmentVariable("SHREW_TEST_SHOTS");
+        for (const char *page : {"overviewPage", "processesPage"}) {
+            window->setProperty("page", window->property(page));
+            QVERIFY(QTest::qWaitFor([&] { return banner->isVisible(); }, 3000));
+            QQuickItem *shrew = findItem(window->contentItem(), QStringLiteral("alarmShrew"));
+            QVERIFY(shrew);
+            for (const bool lit : {true, false, true}) {
+                QVERIFY(QTest::qWaitFor([&] { return shrew->property("alarm").toBool() == lit; }, 3000));
+                if (!shots.isEmpty())
+                    window->grabWindow().save(shots + QStringLiteral("/disk-%1-%2.png").arg(QLatin1String(page)).arg(lit));
+            }
+        }
+        const QString text = findItem(window->contentItem(), QStringLiteral("diskText"))->property("text").toString();
+        QVERIFY2(text.contains(QStringLiteral("/ is 96% full, 6.5")), qPrintable(text));
+        // Room again: the banner goes and the flashing stops.
+        dashboard.set(QStringLiteral("snapshot"), dashboard.parse(R"({"lowDisks": []})"));
+        QVERIFY(!banner->isVisible());
+        QTest::qWait(700);
+        QVERIFY(!window->property("alarmLit").toBool());
+        qInstallMessageHandler(nullptr);
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(u'\n')));
+        dashboard.close();
+        window->close();
+    }
+
     // Each theme keeps its own outfit and background, the Customize cards and the dressing preview show them, and they
     // survive a restart. Settings from before per-theme looks become the current theme's.
     void npuReadings()
