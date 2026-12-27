@@ -26,6 +26,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.2.7" date="2026-12-26">
+      <description>
+        <p>Warns when a disk is almost full (95% or more, with under 50 GB left): a red banner on every page, a shrew that flashes red, and a blinking tray icon that opens Storage. Read-only, removable and very small disks are left out.</p>
+      </description>
+    </release>
     <release version="0.2.6" date="2026-12-15">
       <description>
         <p>Shrew now lives at github.com/thinhammer/shrew. The update check follows the move, and keeps working if the project moves again.</p>
